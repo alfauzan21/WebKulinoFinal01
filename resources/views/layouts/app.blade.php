@@ -13,8 +13,8 @@
     <title>@yield('title', 'Kulino House')</title>
     <meta name="description" content="@yield('meta_description', 'Kulino House - Crypto & Gaming Ecosystem')" />
 
-    <!-- Tailwind CSS v4 via CDN -->
-    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <!-- Styles / Scripts -->
+    @vite(['resources/css/app.css', 'resources/js/app.js'])
 
     <!-- Google Fonts: Inter & Space Grotesk -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
