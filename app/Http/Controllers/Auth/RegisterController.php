@@ -29,7 +29,7 @@ class RegisterController extends Controller
             'name' => 'required|string|max:255',
             'email' => 'required|string|email|max:255|unique:users', // Validates the full gmail address
             'password' => 'required|string|min:8|confirmed',
-            'admin_code' => 'required|in:' . env('ADMIN_REGISTRATION_CODE'), // Code from ENV
+            'admin_code' => 'required|in:' . config('admin.registration_code'), // Code from Config
         ], [
             'admin_code.in' => 'The Admin Code provided is invalid. Registration is restricted.',
         ]);
