@@ -25,14 +25,22 @@ class RegisterController extends Controller
             $request->merge(['email' => $request->email_username . '@gmail.com']);
         }
 
+        Log::info('Admin Registration Debug:', [
+            'input_code' => $request->admin_code,
+            'config_code' => config('admin.registration_code'),
+            'env_code' => env('ADMIN_REGISTRATION_CODE'),
+        ]);
+
         $validated = $request->validate([
             'name' => 'required|string|max:255',
             'email' => 'required|string|email|max:255|unique:users', // Validates the full gmail address
             'password' => 'required|string|min:8|confirmed',
-            'admin_code' => 'required|in:' . config('admin.registration_code'), // Code from Config
+            'admin_code' => ['required', 'string', 'exists:admin_codes,code'],
         ], [
-            'admin_code.in' => 'The Admin Code provided is invalid. Registration is restricted.',
+            'admin_code.exists' => 'The Admin Code provided is invalid. Registration is restricted.',
         ]);
+
+        // Code generation and User creation...
 
         $code = rand(100000, 999999);
         // Role is always admin since code is mandatory and validated
