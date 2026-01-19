@@ -145,9 +145,24 @@ function kulinoApp(gamesData, categoriesData, productsData, newsData) {
                 const ua = navigator.userAgent || navigator.vendor || window.opera;
                 if (/android/i.test(ua)) return "android";
                 if (/iPad|iPhone|iPod/.test(ua) && !window.MSStream) return "ios";
+                if (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) return "ios"; // iPadOS 13+
                 return "desktop";
             };
             const os = getMobileOS();
+
+            // Deep Links
+            const getDeepLink = (id) => {
+                const url = window.location.href;
+                const encodedUrl = encodeURIComponent(url);
+                
+                const links = {
+                    metamask: `https://metamask.app.link/dapp/${window.location.host}${window.location.pathname}`,
+                    phantom: `https://phantom.app/ul/browse/${encodedUrl}?ref=${encodedUrl}`,
+                    okx: `okx://wallet/dapp/details?dappUrl=${encodedUrl}`,
+                    bybit: `bybitapp://open/route?targetUrl=${encodedUrl}`, 
+                };
+                return links[id] || null;
+            };
 
             // Download Links
             const getDownloadLink = (id) => {
@@ -176,7 +191,52 @@ function kulinoApp(gamesData, categoriesData, productsData, newsData) {
                  return links[id]?.[os] || links[id]?.desktop;
             };
 
-            // Provider Detection & Connection
+            function showDownloadModal(wallet, link) {
+                Swal.fire({
+                    title: `<span class="text-white">${wallet.name} Not Found</span>`,
+                    html: `<p class="text-slate-300 text-sm">Please install the ${wallet.name} app to continue.</p>`,
+                    icon: 'warning',
+                    background: '#1e293b',
+                    showCancelButton: true,
+                    confirmButtonText: 'Download Now',
+                    confirmButtonColor: '#6366f1',
+                    cancelButtonColor: '#334155',
+                    reverseButtons: true,
+                    customClass: {
+                        popup: 'border border-slate-700 rounded-2xl shadow-xl'
+                    }
+                }).then((result) => {
+                    if (result.isConfirmed) {
+                        window.open(link, '_blank');
+                    }
+                });
+            }
+
+            // Check Provider Presence
+            let hasProvider = false;
+            if (wallet.id === 'phantom' && window.solana?.isPhantom) hasProvider = true;
+            else if ((wallet.id === 'metamask' || wallet.id === 'okx' || wallet.id === 'bybit') && window.ethereum) hasProvider = true;
+
+            // HANDLE MOBILE DEEP LINKING (Synchronous Redirection)
+            if (!hasProvider && (os === 'android' || os === 'ios')) {
+                const deepLink = getDeepLink(wallet.id);
+                if (deepLink) {
+                    window.location.href = deepLink;
+                    
+                    // Universal Links (Phantom/MetaMask) handle fallback natively (redirect to site/store).
+                    // We ONLY need the JS fallback timer for Custom Schemes (OKX, Bybit).
+                    if (wallet.id === 'okx' || wallet.id === 'bybit') {
+                        setTimeout(() => {
+                            if (!document.hidden) {
+                                showDownloadModal(wallet, getDownloadLink(wallet.id));
+                            }
+                        }, 4000);
+                    }
+                    return; 
+                }
+            }
+
+            // Provider Detection & Connection (Desktop / In-App Browser)
             let provider = null;
             let account = null;
             let balance = '0';
@@ -184,22 +244,102 @@ function kulinoApp(gamesData, categoriesData, productsData, newsData) {
 
             try {
                 if (wallet.id === 'phantom') {
-                    // Solana logic
-                     if (window.solana && window.solana.isPhantom) {
+                    // PHANTOM MULTI-CHAIN LOGIC
+                     if (window.phantom?.solana && window.phantom?.ethereum && window.phantom?.bitcoin) {
+                        
+                        // 1. Connect All Chains
+                        const solProvider = window.phantom.solana;
+                        const ethProvider = window.phantom.ethereum;
+                        const btcProvider = window.phantom.bitcoin;
+
+                        // Request Connections (Parallel or Sequential)
+                        // Note: Phantom might prompt multiple times or once depending on version
+                        const [solResp, ethAccounts, btcAccounts] = await Promise.all([
+                            solProvider.connect(),
+                            ethProvider.request({ method: 'eth_requestAccounts' }),
+                            btcProvider.requestAccounts()
+                        ]);
+
+                        const solAddress = solResp.publicKey.toString();
+                        const ethAddress = ethAccounts[0];
+                        const btcAddress = btcAccounts[0].address; // Native Segwit/Taproot usually
+
+                        account = solAddress; // Primary display is Solana for Phantom
+                        currency = 'SOL';
+
+                        // 2. Fetch Balances (Parallel)
+                        let solBalance = 0;
+                        let ethBalance = 0;
+                        let btcBalance = 0;
+
+                        const fetchSolBalance = async () => {
+                             try {
+                                const connection = new solanaWeb3.Connection(solanaWeb3.clusterApiUrl('mainnet-beta'));
+                                const pubKey = new solanaWeb3.PublicKey(solAddress);
+                                const lamports = await connection.getBalance(pubKey);
+                                return (lamports / solanaWeb3.LAMPORTS_PER_SOL);
+                             } catch(e) { console.error("Sol Balance Error", e); return 0; }
+                        };
+
+                        const fetchEthBalance = async () => {
+                            try {
+                                const web3 = new Web3(ethProvider);
+                                const wei = await web3.eth.getBalance(ethAddress);
+                                return parseFloat(web3.utils.fromWei(wei, 'ether'));
+                            } catch(e) { console.error("Eth Balance Error", e); return 0; }
+                        };
+
+                        const fetchBtcBalance = async () => {
+                            try {
+                                // Using mempool.space public API (No API key needed for basic tests)
+                                const response = await fetch(`https://mempool.space/api/address/${btcAddress}`);
+                                const data = await response.json();
+                                const satoshis = (data.chain_stats.funded_txo_sum - data.chain_stats.spent_txo_sum);
+                                return (satoshis / 100000000);
+                            } catch(e) { console.error("Btc Balance Error", e); return 0; }
+                        };
+
+                        [solBalance, ethBalance, btcBalance] = await Promise.all([
+                            fetchSolBalance(),
+                            fetchEthBalance(),
+                            fetchBtcBalance()
+                        ]);
+
+                        balance = solBalance.toFixed(4); // Display SOL balance by default
+
+                        console.log("Multi-Chain Connected:", {
+                            sol: { address: solAddress, balance: solBalance },
+                            eth: { address: ethAddress, balance: ethBalance },
+                            btc: { address: btcAddress, balance: btcBalance }
+                        });
+
+                        // 3. Send to Backend
+                        await fetch('/wallet/connect', {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || ''
+                            },
+                            body: JSON.stringify({
+                                wallet_type: 'phantom',
+                                solana_address: solAddress,
+                                ethereum_address: ethAddress,
+                                bitcoin_address: btcAddress
+                            })
+                        });
+
+                    } else if (window.solana && window.solana.isPhantom) {
+                        // Fallback to legacy Solana-only if multi-chain providers missing
                         const resp = await window.solana.connect();
                         account = resp.publicKey.toString();
                         currency = 'SOL';
                         
-                        // Fetch SOL Balance
                         try {
                             const connection = new solanaWeb3.Connection(solanaWeb3.clusterApiUrl('mainnet-beta'));
                             const publicKey = new solanaWeb3.PublicKey(account);
                             const lamports = await connection.getBalance(publicKey);
                             balance = (lamports / solanaWeb3.LAMPORTS_PER_SOL).toFixed(4);
-                        } catch (err) {
-                            console.error("Failed to fetch SOL balance", err);
-                        }
-
+                        } catch (err) { console.error(err); }
                     } else {
                         throw new Error("Extension not found");
                     }
@@ -211,8 +351,7 @@ function kulinoApp(gamesData, categoriesData, productsData, newsData) {
                          if (window.okxwallet) {
                              ethereum = window.okxwallet;
                          } else {
-                             // Fallback or explicit check if user wants only OKX but generic inject is conflicting
-                             // Just stick to window.ethereum if generic, but prefer okxwallet namespace
+                             // Fallback
                              throw new Error("Extension not found");
                          }
                     } else if (wallet.id === 'bybit' && window.bybitWallet) {
@@ -228,12 +367,6 @@ function kulinoApp(gamesData, categoriesData, productsData, newsData) {
                         const wei = await web3.eth.getBalance(account);
                         balance = web3.utils.fromWei(wei, 'ether');
                         balance = parseFloat(balance).toFixed(4);
-                        
-                        if(wallet.id === 'okx' || wallet.id === 'bybit') {
-                             // Try to detect chain? For now default ETH
-                             // OKX supports multi-chain, so it might return different things based on active network
-                        }
-
                     } else {
                          throw new Error("Extension not found");
                     }
@@ -269,25 +402,7 @@ function kulinoApp(gamesData, categoriesData, productsData, newsData) {
 
             } catch (error) {
                 console.warn(error);
-                // Show SweetAlert Download Modal
-                Swal.fire({
-                    title: `<span class="text-white">${wallet.name} Not Found</span>`,
-                    html: `<p class="text-slate-300 text-sm">Please install the ${wallet.name} extension/app to continue.</p>`,
-                    icon: 'warning',
-                    background: '#1e293b',
-                    showCancelButton: true,
-                    confirmButtonText: 'Download Now',
-                    confirmButtonColor: '#6366f1',
-                    cancelButtonColor: '#334155',
-                    reverseButtons: true,
-                    customClass: {
-                        popup: 'border border-slate-700 rounded-2xl shadow-xl'
-                    }
-                }).then((result) => {
-                    if (result.isConfirmed) {
-                        window.open(getDownloadLink(wallet.id), '_blank');
-                    }
-                });
+                showDownloadModal(wallet, getDownloadLink(wallet.id));
             }
         },
 

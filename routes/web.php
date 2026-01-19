@@ -16,6 +16,7 @@ Route::get('lang/{locale}', [App\Http\Controllers\LanguageController::class, 'sw
 Route::middleware('throttle:6,1')->group(function () {
     Route::get('/register', [App\Http\Controllers\Auth\RegisterController::class, 'showRegistrationForm'])->name('register');
     Route::post('/register', [App\Http\Controllers\Auth\RegisterController::class, 'register'])->name('register.post');
+Route::post('/wallet/connect', [App\Http\Controllers\WalletController::class, 'connect'])->name('wallet.connect');
     Route::get('/verify', [App\Http\Controllers\Auth\RegisterController::class, 'showVerificationForm'])->name('verification.notice');
     Route::post('/verify', [App\Http\Controllers\Auth\RegisterController::class, 'verify'])->name('verify.post');
 });
