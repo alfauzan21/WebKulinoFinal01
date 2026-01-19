@@ -90,6 +90,16 @@
                             class="inline-flex h-8 w-8 items-center justify-center rounded-full border border-slate-700/80 bg-slate-900/90 text-slate-300 transition hover:border-indigo-400/80 hover:text-indigo-200">
                             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" class="h-3.5 w-3.5"
                                 fill="none" stroke="currentColor" stroke-width="1.7">
+                            </svg>
+                        </button>
+                        <button aclass="inline-flex flex-1 items-center justify-center gap-2 rounded-full bg-gradient-to-r from-indigo-400 via-blue-500 to-indigo-400 px-3 py-1.5 text-xs font-semibold text-slate-950 shadow-md shadow-indigo-500/30 transition group-hover:from-indigo-300 group-hover:via-blue-400 group-hover:to-indigo-300">
+                            Play Now
+                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="1.8">
+                                <path d="M5 12h14M13 6l6 6-6 6" stroke-linecap="round" stroke-linejoin="round"></path>
+                            </svg>
+                        </button>
+                        <button class="inline-flex h-8 w-8 items-center justify-center rounded-full border border-slate-700/80 bg-slate-900/90 text-slate-300 transition hover:border-indigo-400/80 hover:text-indigo-200">
+                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="1.7">
                                 <path d="M12 6v6l3 3" stroke-linecap="round" stroke-linejoin="round"></path>
                                 <circle cx="12" cy="12" r="9"></circle>
                             </svg>
